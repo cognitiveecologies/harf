@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Ḥarf — Arabic Script Trainer</title>
+<link rel="stylesheet" href="css/app.css" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<meta name="theme-color" content="#173d3d" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Ḥarf" />
+<link rel="preload" as="image" href="splash.jpg?v=1" />
+<script>
+  /*
+   * Launch screen. Runs before anything else so it can decide, before first
+   * paint, whether to show at all: once per window session, so a reload does
+   * not replay it, but closing the app and opening it again does.
+   */
+  (function () {
+    var KEY = 'harf.splash.v1';
+    var root = document.documentElement;
+    try {
+      if (sessionStorage.getItem(KEY)) { root.classList.add('no-splash'); return; }
+      sessionStorage.setItem(KEY, '1');
+    } catch (e) { /* storage blocked: just show it every time */ }
+
+    var HOLD = 3000; // how long the picture stays fully up
+    var FADE = 750;  // matches the CSS transition below
+
+    function start() {
+      var el = document.getElementById('splash');
+      if (!el) return;
+      var leaving = false;
+
+      function leave() {
+        if (leaving) return;
+        leaving = true;
+        window.removeEventListener('keydown', onKey, true);
+        el.classList.add('is-leaving');
+        setTimeout(function () { el.remove(); }, FADE);
+      }
+      // Any key or click skips it. The key is swallowed so it cannot also
+      // land on the app underneath. stopImmediatePropagation, not just
+      // stopPropagation, so other window-level key listeners do not run.
+      function onKey(e) { e.stopImmediatePropagation(); e.stopPropagation(); e.preventDefault(); leave(); }
+      window.addEventListener('keydown', onKey, true);
+      el.addEventListener('click', leave);
+
+      // Start the clock when the picture is actually on screen, not when
+      // the page loaded, so a slow first paint does not eat the seconds.
+      var began = false;
+      function begin() {
+        if (began) return;
+        began = true;
+        setTimeout(leave, HOLD);
+      }
+      var img = new Image();
+      img.onload = img.onerror = begin;
+      img.src = 'splash.jpg?v=1';
+      setTimeout(begin, 1500); // never wait longer than this for it
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+  })();
+</script>
+<style>
+  /* Kept inline so it applies before the app stylesheet arrives. */
+  html.no-splash #splash { display: none; }
+  #splash {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    overflow: hidden;
+    background: #1b1410;
+    cursor: pointer;
+    opacity: 1;
+    transition: opacity 750ms ease;
+  }
+  #splash.is-leaving { opacity: 0; pointer-events: none; }
+  #splash .splash__art {
+    position: absolute;
+    inset: 0;
+    background: #1b1410 url('splash.jpg?v=1') center / cover no-repeat;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #splash { transition-duration: 200ms; }
+  }
+</style>
+</head>
+<body>
+  <div id="splash" role="img" aria-label="Ḥarf"><div class="splash__art"></div></div>
+  <header class="app-header">
+    <h1>Ḥarf <span class="arabic">حرف</span></h1>
+    <div class="stat-strip" id="statStrip"></div>
+    <button class="stat-pill" id="audioToggleBtn" type="button" title="Toggle spoken letter names"></button>
+  </header>
+  <nav class="app-nav" id="appNav">
+    <button data-route="library">Letters</button>
+    <button data-route="pairs">Pairs</button>
+    <button data-route="find">In Words</button>
+    <button data-route="words">Words</button>
+  </nav>
+  <main class="app-main" id="appMain"></main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

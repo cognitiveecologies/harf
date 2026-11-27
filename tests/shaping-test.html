@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>shaping.js — engine tests</title>
+<style>
+  body { font-family: -apple-system, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  .pass { color: #1a7f37; }
+  .fail { color: #cf222e; font-weight: bold; }
+  .case { border: 1px solid #ddd; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+  .arabic { font-size: 28px; direction: rtl; }
+  code { background: #f6f8fa; padding: 1px 5px; border-radius: 4px; }
+  #summary { font-size: 18px; margin: 20px 0; padding: 12px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Shaping engine tests</h1>
+<div id="summary">Running…</div>
+<div id="cases"></div>
+
+<script type="module">
+import { shape, reachableForms, pairClusters } from '../js/shaping.js';
+import { getLetter } from '../data/letters.js';
+
+const cases = [];
+function check(label, ids, expected) {
+  let actual, error = null;
+  try {
+    actual = shape(ids).map(u => `${u.id}:${u.form}`).join(' ');
+  } catch (e) {
+    error = e.message;
+  }
+  const expectedStr = expected.join(' ');
+  const pass = !error && actual === expectedStr;
+  cases.push({ label, ids, expected: expectedStr, actual: error ? `ERROR: ${error}` : actual, pass });
+}
+
+// بيت (bayt, "house") — baa initial, yaa medial, taa final
+check('بيت (bayt)', ['baa', 'yaa', 'taa'], ['baa:initial', 'yaa:medial', 'taa:final']);
+
+// كتاب (kitaab, "book") — the alif breaks the join: kaaf initial,
+// taa medial, alif final (non-connector, only final/isolated
+// possible), baa MUST be isolated because alif can't extend a join
+// into it.
+check('كتاب (kitaab) — alif breaks the join', ['kaaf', 'taa', 'alif', 'baa'],
+  ['kaaf:initial', 'taa:medial', 'alif:final', 'baa:isolated']);
+
+// دار (daar, "house/home") — daal isolated-capable-only leads, so it
+// can't receive... wait daal is first, nothing precedes it, and daal
+// doesn't join forward, so alif right after it must be isolated too
+// unless alif itself joins forward (it doesn't). raa is last, gets
+// a right connection from alif? No — alif doesn't join next either.
+// So: daal isolated, alif isolated, raa isolated (raa also doesn't
+// join forward, but it CAN receive from alif — except alif can't
+// extend one). All three isolated.
+check('دار (daar) — three non-connectors in a row', ['daal', 'alif', 'raa'],
+  ['daal:isolated', 'alif:isolated', 'raa:isolated']);
+
+// لا (laa, "no") — lam-alif ligature, standalone
+check('لا (laa) — lam-alif ligature, standalone', ['laam', 'alif'], ['lamAlif:isolated']);
+
+// كلا (kilaa) — laam+alif ligature preceded by a connector: kaaf
+// initial, then the ligature receives a right connection from kaaf
+// but (being non-joining-forward) is final, not medial.
+check('كلا — ligature preceded by a connector', ['kaaf', 'laam', 'alif'],
+  ['kaaf:initial', 'lamAlif:final']);
+
+// Every non-connector followed by every connector: the non-connector
+// forces the following connector into initial form (or isolated if
+// the non-connector itself has nothing before it and nothing follows
+// after the connector — here we always follow with one more letter
+// to distinguish initial from isolated).
+const NON_CONN = ['alif', 'daal', 'dhaal', 'raa', 'zaay', 'waaw'];
+const CONN = ['baa', 'siin', 'miim'];
+for (const nc of NON_CONN) {
+  for (const c of CONN) {
+    check(`${nc} + ${c} + baa — non-connector forces initial`, [nc, c, 'baa'],
+      [`${nc}:isolated`, `${c}:initial`, 'baa:final']);
+  }
+}
+
+// Fully connected chain of joiners: مدرسة-style all-medial run
+check('all-connector chain — everything but the ends is medial', ['baa', 'siin', 'miim', 'nuun'],
+  ['baa:initial', 'siin:medial', 'miim:medial', 'nuun:final']);
+
+// reachableForms sanity: non-connectors only ever have 2 reachable forms
+{
+  const forms = reachableForms('raa');
+  const pass = forms.length === 2 && forms.includes('isolated') && forms.includes('final');
+  cases.push({ label: 'reachableForms(raa) === [isolated, final]', ids: [], expected: 'isolated,final (2 items)', actual: forms.join(','), pass });
+}
+{
+  const forms = reachableForms('baa');
+  const pass = forms.length === 4;
+  cases.push({ label: 'reachableForms(baa) === all 4 forms', ids: [], expected: '4 items', actual: forms.join(','), pass });
+}
+
+// pairClusters sanity: n known letters -> n*(n-1) ordered pairs
+{
+  const clusters = pairClusters(['alif', 'baa', 'taa']);
+  const pass = clusters.length === 6;
+  cases.push({ label: 'pairClusters(3 letters) === 6 ordered pairs', ids: [], expected: '6', actual: String(clusters.length), pass });
+}
+
+// Render
+const summary = document.getElementById('summary');
+const container = document.getElementById('cases');
+let passed = 0;
+for (const c of cases) {
+  if (c.pass) passed++;
+  const div = document.createElement('div');
+  div.className = 'case';
+  const arabicPreview = c.ids.length ? getPreview(c.ids) : '';
+  div.innerHTML = `
+    <div class="${c.pass ? 'pass' : 'fail'}">${c.pass ? '✓ PASS' : '✗ FAIL'} — ${c.label}</div>
+    ${arabicPreview ? `<div class="arabic">${arabicPreview}</div>` : ''}
+    <div>expected: <code>${c.expected}</code></div>
+    <div>actual: &nbsp;&nbsp;<code>${c.actual}</code></div>
+  `;
+  container.appendChild(div);
+}
+function getPreview(ids) {
+  return ids.map(id => getLetter(id)?.ar || '').join('');
+}
+summary.textContent = `${passed} / ${cases.length} passed`;
+summary.style.background = passed === cases.length ? '#dafbe1' : '#ffebe9';
+summary.style.color = passed === cases.length ? '#1a7f37' : '#cf222e';
+</script>
+</body>
+</html>

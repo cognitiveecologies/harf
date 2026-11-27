@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>pairs.js — word index tests</title>
+<style>
+  body { font-family: -apple-system, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  .pass { color: #1a7f37; } .fail { color: #cf222e; font-weight: bold; }
+  .arabic { font-family: 'SF Arabic','Geeza Pro',serif; font-size: 30px; }
+  .run-hl { color: #0f6f6a; background: #f6ecd8; }
+  #summary { font-size: 18px; margin: 20px 0; padding: 12px; border-radius: 8px; background: #f6f8fa; }
+  code { background: #f6f8fa; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>Pair index tests</h1>
+<div id="summary">Running…</div>
+<div id="out"></div>
+<script type="module">
+import { ALL_WORDS, tokenize, findRun, wordsWithRun, renderWord, stripMarks } from '../js/pairs.js';
+import { WORDS } from '../data/words.js';
+import { LETTERS } from '../data/letters.js';
+
+const results = [];
+const check = (label, pass, detail = '') => results.push({ label, pass, detail });
+
+// 1. letters derived from the Arabic text match the hand-written letter ids
+const mism = WORDS.filter((w) => tokenize(w.ar).map((t) => t.id).join() !== w.letters.join());
+const shown = ALL_WORDS.filter((w) => w.letters.join() !== w.tokens.map((t) => t.id).join() && WORDS.some((x) => x.ar === w.bare));
+check('tokenize() agrees with the letters array of every hand-written word', mism.length === 0, mism.map((w) => w.ar).join(' '));
+
+// 1b. vowelled text agrees with the letters array too (marks must ride along, never add or drop a letter)
+check('vowelled spelling tokenizes to the same letters as the hand-written letters arrays', shown.length === 0, shown.map((w) => w.ar).join(' '));
+
+// 1c. every word has full vowel marks, and stripping them gives back the original spelling
+const unvowelled = ALL_WORDS.filter((w) => w.ar === w.bare);
+check(`every word is shown with vowel marks (${ALL_WORDS.length - unvowelled.length} of ${ALL_WORDS.length})`, unvowelled.length === 0, unvowelled.map((w) => w.bare).join(' '));
+const drift = ALL_WORDS.filter((w) => stripMarks(w.ar) !== w.bare);
+check('stripping the marks from each vowelled word gives back its plain spelling', drift.length === 0, drift.map((w) => w.ar).join(' '));
+
+// 2. every extra word tokenizes to something sensible (no chars dropped as unknown)
+const dropped = ALL_WORDS.filter((w) => w.tokens.map((t) => t.text).join('') !== w.ar);
+check('no characters lost while tokenizing any word', dropped.length === 0, dropped.map((w) => w.ar).join(' '));
+
+// 3. highlighting doesn't break joins: highlighted word is as wide as the plain word
+const probe = document.createElement('div');
+probe.style.cssText = 'position:absolute; visibility:hidden; font-size:40px;';
+document.body.appendChild(probe);
+const width = (node) => { probe.replaceChildren(node); return probe.getBoundingClientRect().width; };
+let broken = [];
+for (const w of ALL_WORDS.slice(0, 200)) {
+  const ids = w.tokens.map((t) => t.id);
+  if (ids.length < 2) continue;
+  const run = ids.slice(0, 2);
+  const plain = renderWord(w, null), hl = renderWord(w, run);
+  if (Math.abs(width(plain) - width(hl)) > 0.5) broken.push(w.ar);
+}
+check('highlight spans keep joins intact (width unchanged), first 200 words', broken.length === 0, broken.slice(0, 10).join(' '));
+
+// 4. pair coverage across the 28 letters
+const ids = LETTERS.map((l) => l.id);
+let none = 0, thin = 0, total = 0;
+for (const a of ids) for (const b of ids) {
+  if (a === b) continue;
+  total++;
+  const n = wordsWithRun([a, b]).length;
+  if (n === 0) none++; else if (n < 3) thin++;
+}
+check(`pair coverage: ${total - none} of ${total} ordered pairs occur in at least one word (${thin} in fewer than 3)`, true,
+  'Pairs with no word are simply skipped by the In Words drill; Pairs still teaches them.');
+
+const bad = results.filter((r) => !r.pass);
+document.getElementById('summary').textContent = bad.length ? `${bad.length} failing of ${results.length}` : `All ${results.length} checks passed`;
+document.getElementById('summary').className = bad.length ? 'fail' : 'pass';
+document.getElementById('out').innerHTML = results.map((r) =>
+  `<div class="${r.pass ? 'pass' : 'fail'}">${r.pass ? '✓' : '✗'} ${r.label}${r.detail ? `<br><small>${r.detail}</small>` : ''}</div>`).join('<br>');
+</script>
+</body>
+</html>
